@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hermes Cloud</title>
+<meta name="theme-color" content="#161b22">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Hermes">
 <style>
   :root{--bg:#0d1117;--card:#161b22;--fg:#e6edf3;--muted:#8b949e;--accent:#2f81f7;--border:#30363d;--user:#1f6feb22}
   *{box-sizing:border-box}
@@ -113,6 +119,7 @@ async function send(){
 sendBtn.onclick = send;
 input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey){ e.preventDefault(); send(); } });
 input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 140) + "px"; });
+if ("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(()=>{});}
 if (!apiKey) openSettings();
 input.focus();
 </script>
