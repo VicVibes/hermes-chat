@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hermes Cloud</title>
+<style>
+  :root{--bg:#0d1117;--card:#161b22;--fg:#e6edf3;--muted:#8b949e;--accent:#2f81f7;--border:#30363d;--user:#1f6feb22}
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;height:100vh}
+  header{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;background:var(--card)}
+  header h1{font-size:16px;margin:0;font-weight:600}
+  header .dot{width:9px;height:9px;border-radius:50%;background:#3fb950;box-shadow:0 0 8px #3fb950}
+  header button{margin-left:auto;background:none;border:1px solid var(--border);color:var(--muted);border-radius:6px;padding:6px 10px;cursor:pointer;font-size:12px}
+  #messages{flex:1;overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:14px}
+  .msg{max-width:80%;padding:11px 15px;border-radius:12px;line-height:1.55;white-space:pre-wrap;word-wrap:break-word;font-size:14.5px}
+  .user{align-self:flex-end;background:var(--user);border:1px solid #1f6feb55}
+  .bot{align-self:flex-start;background:var(--card);border:1px solid var(--border)}
+  .bot.typing{color:var(--muted)}
+  footer{padding:14px 18px;border-top:1px solid var(--border);background:var(--card);display:flex;gap:10px}
+  #input{flex:1;background:var(--bg);border:1px solid var(--border);border-radius:10px;color:var(--fg);padding:12px 14px;font-size:14.5px;resize:none;max-height:140px;font-family:inherit}
+  #send{background:var(--accent);border:0;color:#fff;border-radius:10px;padding:0 20px;cursor:pointer;font-weight:600;font-size:14px}
+  #send:disabled{opacity:.5;cursor:default}
+  #settings{position:fixed;inset:0;background:#000c;display:none;align-items:center;justify-content:center;z-index:10}
+  #settings.show{display:flex}
+  .panel{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:24px;width:min(440px,92vw)}
+  .panel h2{margin:0 0 6px;font-size:17px}
+  .panel p{color:var(--muted);font-size:13px;margin:0 0 14px;line-height:1.5}
+  .panel input{width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--fg);padding:11px;font-size:14px;margin-bottom:14px}
+  .panel .row{display:flex;gap:10px;justify-content:flex-end}
+  .panel button{border:1px solid var(--border);background:var(--bg);color:var(--fg);border-radius:8px;padding:9px 16px;cursor:pointer;font-size:13px}
+  .panel button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  code{background:#ffffff12;padding:2px 6px;border-radius:4px;font-size:12px}
+</style>
+</head>
+<body>
+<header><span class="dot"></span><h1>Hermes Cloud</h1><button id="gear">settings</button></header>
+<div id="messages"></div>
+<footer>
+  <textarea id="input" rows="1" placeholder="Message Hermes (Enter to send)"></textarea>
+  <button id="send">Send</button>
+</footer>
+<div id="settings">
+  <div class="panel">
+    <h2>Connect to your Hermes</h2>
+    <p>Paste your gateway API key (the <code>API_SERVER_KEY</code> from Northflank). It stays in this browser only.</p>
+    <input id="key" type="password" placeholder="API key" autocomplete="off">
+    <div class="row"><button id="cancel">Cancel</button><button id="save" class="primary">Save</button></div>
+  </div>
+</div>
+<script>
+const API_BASE = "https://http--hermes--rvnpsf6fl98j.code.run/v1";
+const MODEL = "hermes-agent";
+const msgsEl = document.getElementById("messages");
+const input = document.getElementById("input");
+const sendBtn = document.getElementById("send");
+const settings = document.getElementById("settings");
+const keyInput = document.getElementById("key");
+let history = [];
+let apiKey = localStorage.getItem("hermes_api_key") || "";
+let sending = false;
+function addMsg(role, text){
+  const d = document.createElement("div");
+  d.className = "msg " + (role === "user" ? "user" : "bot");
+  d.textContent = text;
+  msgsEl.appendChild(d); msgsEl.scrollTop = msgsEl.scrollHeight; return d;
+}
+function openSettings(){ keyInput.value = apiKey; settings.classList.add("show"); keyInput.focus(); }
+document.getElementById("gear").onclick = openSettings;
+document.getElementById("cancel").onclick = () => settings.classList.remove("show");
+document.getElementById("save").onclick = () => { apiKey = keyInput.value.trim(); localStorage.setItem("hermes_api_key", apiKey); settings.classList.remove("show"); };
+async function send(){
+  if (sending) return;
+  const text = input.value.trim();
+  if (!text) return;
+  if (!apiKey){ openSettings(); return; }
+  input.value = ""; input.style.height = "auto";
+  addMsg("user", text);
+  history.push({role:"user", content:text});
+  sending = true; sendBtn.disabled = true;
+  const bubble = addMsg("bot", "");
+  bubble.classList.add("typing");
+  let acc = "";
+  try {
+    const res = await fetch(API_BASE + "/chat/completions", {
+      method: "POST",
+      headers: {"Content-Type":"application/json", "Authorization":"Bearer " + apiKey},
+      body: JSON.stringify({ model: MODEL, messages: history, stream: true })
+    });
+    if (!res.ok){ bubble.classList.remove("typing"); bubble.textContent = "Error " + res.status + ": " + (await res.text()).slice(0,300); sending=false; sendBtn.disabled=false; return; }
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    while (true){
+      const {done, value} = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, {stream:true});
+      let idx;
+      while ((idx = buf.indexOf("\n")) >= 0){
+        let line = buf.slice(0, idx).trim(); buf = buf.slice(idx + 1);
+        if (!line.startsWith("data:")) continue;
+        const data = line.slice(5).trim();
+        if (data === "[DONE]") continue;
+        try { const j = JSON.parse(data); const delta = j.choices?.[0]?.delta?.content || ""; if (delta){ acc += delta; bubble.textContent = acc; msgsEl.scrollTop = msgsEl.scrollHeight; } } catch(e){}
+      }
+    }
+  } catch(e){ bubble.classList.remove("typing"); bubble.textContent = "Connection error: " + e.message; }
+  bubble.classList.remove("typing");
+  if (acc) history.push({role:"assistant", content:acc});
+  sending = false; sendBtn.disabled = false; input.focus();
+}
+sendBtn.onclick = send;
+input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey){ e.preventDefault(); send(); } });
+input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 140) + "px"; });
+if (!apiKey) openSettings();
+input.focus();
+</script>
+</body>
+</html>
