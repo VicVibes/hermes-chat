@@ -51,7 +51,7 @@
   <div class="panel">
     <h2>Connect to your Hermes</h2>
     <p>Paste your gateway API key (the <code>API_SERVER_KEY</code> from Northflank). It stays in this browser only.</p>
-    <input id="key" type="password" placeholder="API key" autocomplete="off">
+    <input id="key" type="password" placeholder="API key" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text">
     <div class="row"><button id="cancel">Cancel</button><button id="save" class="primary">Save</button></div>
   </div>
 </div>
@@ -75,7 +75,7 @@ function addMsg(role, text){
 function openSettings(){ keyInput.value = apiKey; settings.classList.add("show"); keyInput.focus(); }
 document.getElementById("gear").onclick = openSettings;
 document.getElementById("cancel").onclick = () => settings.classList.remove("show");
-document.getElementById("save").onclick = () => { apiKey = keyInput.value.trim(); localStorage.setItem("hermes_api_key", apiKey); settings.classList.remove("show"); };
+document.getElementById("save").onclick = () => { apiKey = keyInput.value.replace(/\s+/g,"").trim(); localStorage.setItem("hermes_api_key", apiKey); settings.classList.remove("show"); };
 async function send(){
   if (sending) return;
   const text = input.value.trim();
